@@ -1,3 +1,5 @@
+import type { StrictEnvTypeNumber } from './env-type';
+
 /**
  * Discriminated union of error kinds emitted during environment variable parsing.
  *
@@ -60,8 +62,8 @@ export abstract class StrictEnvError extends Error {
 /**
  * Validation error that carries one or more environment variable issues.
  *
- * Thrown by `StrictEnvResolver.resolve()` (single-entry `errors`) and
- * `StrictEnvResolver.resolves()` (multi-entry `errors`).
+ * Thrown by `StrictEnvResolver.resolve()` and `StrictEnvResolver.from().resolve()` (single-entry `errors`)
+ * and by `StrictEnvResolver.resolves()` and `StrictEnvResolver.from().resolves()` (multi-entry `errors`).
  * Individual entries are produced by the internal `parseEnvValue` helper.
  *
  * @template K - Union of environment variable keys included in `errors`.

@@ -3,6 +3,7 @@ import {
   type StrictEnvOptions,
   type StrictEnvSpec,
   type StrictEnvSpecToType,
+  type StrictEnvTypeNumber,
   type StrictEnvTypeString,
 } from './core/env-type';
 import { StrictEnvValidationError, type StrictEnvValidationEntry } from './core/errors';
