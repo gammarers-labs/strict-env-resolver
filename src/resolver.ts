@@ -3,6 +3,7 @@ import {
   type StrictEnvOptions,
   type StrictEnvSpec,
   type StrictEnvSpecToType,
+  type StrictEnvTypeNumber,
   type StrictEnvTypeString,
 } from './core/env-type';
 import { StrictEnvValidationError, type StrictEnvValidationEntry } from './core/errors';
@@ -80,13 +81,104 @@ const isSchemaValidationError = <K extends string>(
   error: unknown,
 ): error is StrictEnvValidationError<K> => error instanceof StrictEnvValidationError;
 
+/** String environment record. A missing key or `undefined` value is unset. */
+type EnvSource = Record<string, string | undefined>;
+
 /**
- * Reads and parses an environment variable according to the given spec.
+ * Builds `resolve` and `resolves` bound to one environment record.
+ * `from` and the `process.env` entry points share this so every caller uses the same parser.
  *
- * Delegates validation to `parseEnvValue`. Missing or empty (`""`) values use
- * `options.default` when provided; otherwise a `StrictEnvValidationError` is thrown.
- * Whitespace-only values are treated as missing when `trim` is enabled.
- * For `StrictEnvType.Number`, values are parsed as finite numbers (see {@link StrictEnvTypeNumber}).
+ * @param env - Environment record to read.
+ * @returns `resolve` and `resolves` bound to `env`.
+ */
+const createResolver = (env: EnvSource) => {
+  /**
+   * Reads and parses one key from `env`.
+   *
+   * Delegates validation to `parseEnvValue`. Missing or empty (`""`) values use
+   * `options.default` when it satisfies the spec. A missing value with no default,
+   * and a default that violates the spec, throw `StrictEnvValidationError`.
+   * Whitespace-only values are treated as missing when `trim` is enabled.
+   * For `StrictEnvType.Number`, values are parsed as finite numbers (see {@link StrictEnvTypeNumber}).
+   *
+   * @template K - Environment variable key type.
+   * @template S - Environment variable spec type.
+   * @param key - Environment variable name (e.g. `"PORT"`, `"NODE_ENV"`).
+   * @param spec - Type spec; defaults to `StrictEnvType.String` when omitted.
+   * @param options - Optional `{ default, trim }`; see {@link StrictEnvOptions}.
+   * @returns Parsed value with type inferred from `spec`.
+   * @throws {StrictEnvValidationError} When the variable is missing, empty without a default,
+   *   whitespace-only without a default (when trimming), invalid for the spec, or the default
+   *   violates the spec.
+   */
+  const resolve = <K extends string, S extends StrictEnvSpec = StrictEnvTypeString>(
+    key: K,
+    spec: S = StrictEnvType.String as S,
+    options?: StrictEnvOptions<S>,
+  ): StrictEnvSpecToType<S> => parseEnvValue(key, spec, env[key], options?.default, options);
+
+  /**
+   * Reads and parses every key in `schema` from `env`.
+   *
+   * Always evaluates every key. Each entry is validated via `parseEnvValue`;
+   * validation errors are collected and thrown once in a single `StrictEnvValidationError`.
+   * Number specs use the same finite-number rules as `resolve`.
+   *
+   * @template TSchema - Schema object type.
+   * @param schema - Map of environment variable names to specs or `[spec, options]` tuples
+   *   (see {@link StrictEnvOptions} for per-key `default` / `trim`).
+   * @returns Parsed environment object with types inferred from the schema.
+   * @throws {StrictEnvValidationError} When one or more variables are missing, empty without a default,
+   *   whitespace-only without a default (when trimming), invalid, or a default violates the spec.
+   */
+  const resolves = <TSchema extends StrictEnvSchema>(schema: TSchema): StrictEnvSchemaToType<TSchema> => {
+    const envs: Partial<StrictEnvSchemaToType<TSchema>> = {};
+    const errors: StrictEnvValidationEntry<Extract<keyof TSchema, string>>[] = [];
+
+    for (const key of Object.keys(schema) as Array<Extract<keyof TSchema, string>>) {
+      const { spec, options } = resolveSchemaEntry(schema[key]);
+
+      // Evaluate every key. Validation failures are collected and thrown once after the loop.
+      try {
+        const value = parseEnvValue(key, spec, env[key], options?.default, options);
+        envs[key] = value as StrictEnvSchemaToType<TSchema>[typeof key];
+      } catch (error) {
+        if (!isSchemaValidationError<Extract<keyof TSchema, string>>(error)) {
+          throw error;
+        }
+        errors.push(...error.errors);
+      }
+    }
+
+    if (errors.length > 0) {
+      throw new StrictEnvValidationError(errors);
+    }
+    return envs as StrictEnvSchemaToType<TSchema>;
+  };
+
+  return { resolve, resolves };
+};
+
+/**
+ * Binds `resolve` and `resolves` to an environment record.
+ *
+ * Pass a record to read that object. A missing key or a value of `undefined` is unset.
+ * Call `from()` with no argument to read `process.env` at call time.
+ * `StrictEnvResolver.resolve` and `StrictEnvResolver.resolves` use that same path.
+ *
+ * @param env - Environment record. Omit to read `process.env`.
+ * @returns `resolve` and `resolves` bound to `env`.
+ * @example
+ * ```ts
+ * const resolver = StrictEnvResolver.from({ PORT: '3000' });
+ * const port = resolver.resolve('PORT', StrictEnvType.Number.Port);
+ * ```
+ */
+const from = (env?: EnvSource) => createResolver(env ?? process.env);
+
+/**
+ * Reads and parses one `process.env` key.
+ * Same as `StrictEnvResolver.from().resolve`.
  *
  * @template K - Environment variable key type.
  * @template S - Environment variable spec type.
@@ -95,55 +187,33 @@ const isSchemaValidationError = <K extends string>(
  * @param options - Optional `{ default, trim }`; see {@link StrictEnvOptions}.
  * @returns Parsed value with type inferred from `spec`.
  * @throws {StrictEnvValidationError} When the variable is missing, empty without a default,
- *   whitespace-only without a default (when trimming), or invalid for the spec.
+ *   whitespace-only without a default (when trimming), invalid for the spec, or the default
+ *   violates the spec.
  */
 const resolve = <K extends string, S extends StrictEnvSpec = StrictEnvTypeString>(
   key: K,
   spec: S = StrictEnvType.String as S,
   options?: StrictEnvOptions<S>,
-): StrictEnvSpecToType<S> => parseEnvValue(key, spec, process.env[key], options?.default, options);
+): StrictEnvSpecToType<S> => from().resolve(key, spec, options);
 
 /**
- * Reads and parses multiple environment variables according to the given schema.
- *
- * Always evaluates every key in `schema`. Each entry is validated via `parseEnvValue`;
- * validation errors are collected and thrown once in a single `StrictEnvValidationError`.
- * Number specs use the same finite-number rules as `resolve`.
+ * Reads and parses every key in `schema` from `process.env`.
+ * Same as `StrictEnvResolver.from().resolves`.
  *
  * @template TSchema - Schema object type.
  * @param schema - Map of environment variable names to specs or `[spec, options]` tuples
  *   (see {@link StrictEnvOptions} for per-key `default` / `trim`).
  * @returns Parsed environment object with types inferred from the schema.
  * @throws {StrictEnvValidationError} When one or more variables are missing, empty without a default,
- *   whitespace-only without a default (when trimming), or invalid.
+ *   whitespace-only without a default (when trimming), invalid, or a default violates the spec.
  */
-const resolves = <TSchema extends StrictEnvSchema>(schema: TSchema): StrictEnvSchemaToType<TSchema> => {
-  const envs: Partial<StrictEnvSchemaToType<TSchema>> = {};
-  const errors: StrictEnvValidationEntry<Extract<keyof TSchema, string>>[] = [];
-
-  for (const key of Object.keys(schema) as Array<Extract<keyof TSchema, string>>) {
-    const { spec, options } = resolveSchemaEntry(schema[key]);
-
-    // Evaluate every key. Validation failures are collected and thrown once after the loop.
-    try {
-      const value = parseEnvValue(key, spec, process.env[key], options?.default, options);
-      envs[key] = value as StrictEnvSchemaToType<TSchema>[typeof key];
-    } catch (error) {
-      if (!isSchemaValidationError<Extract<keyof TSchema, string>>(error)) {
-        throw error;
-      }
-      errors.push(...error.errors);
-    }
-  }
-
-  if (errors.length > 0) {
-    throw new StrictEnvValidationError(errors);
-  }
-  return envs as StrictEnvSchemaToType<TSchema>;
-};
+const resolves = <TSchema extends StrictEnvSchema>(schema: TSchema): StrictEnvSchemaToType<TSchema> => (
+  from().resolves(schema)
+);
 
 /**
- * Type-safe environment variable resolver for Node.js `process.env`.
+ * Type-safe environment variable resolver.
+ * `from(env)` reads the given record. `from()` and `resolve` / `resolves` read `process.env`.
  *
  * @example
  * ```ts
@@ -152,11 +222,14 @@ const resolves = <TSchema extends StrictEnvSchema>(schema: TSchema): StrictEnvSc
  *   PORT: StrictEnvType.Number.Port,
  *   DEBUG: [StrictEnvType.Boolean, { default: false }],
  * });
+ * const fromFile = StrictEnvResolver.from({ PORT: '3000' });
  * ```
  */
 export const StrictEnvResolver = {
-  /** Reads and parses a single environment variable. See {@link resolve}. */
+  /** Binds `resolve` and `resolves` to an environment record. See {@link from}. */
+  from,
+  /** Reads and parses a single `process.env` variable. See {@link resolve}. */
   resolve,
-  /** Reads and parses multiple environment variables in one pass. See {@link resolves}. */
+  /** Reads and parses multiple `process.env` variables in one pass. See {@link resolves}. */
   resolves,
 } as const;

@@ -1,9 +1,12 @@
+import type { StrictEnvTypeNumber } from './env-type';
+
 /**
  * Discriminated union of error kinds emitted during environment variable parsing.
  *
  * - `missing` — Variable unset, empty string, or whitespace-only (when trim is enabled) without a default.
- * - `invalid_number` — Value is not a finite number, not an integer when required, or outside
- *   `min` / `max` / `exclusiveMin` / `exclusiveMax` (see {@link StrictEnvTypeNumber}).
+ * - `invalid_number` — Value or default is not a finite number, not an integer when required,
+ *   an integer when a decimal is required, or outside `min` / `max` / `exclusiveMin` /
+ *   `exclusiveMax` (see {@link StrictEnvTypeNumber}).
  * - `invalid_boolean` — Value is not in the boolean vocabulary
  *   (`flag`: `1` / `true` / `yes` / `on` / `0` / `false` / `no` / `off`; `literal`: `true` / `false`).
  * - `invalid_enum` — Value is not one of the allowed enum choices.
@@ -20,7 +23,11 @@ export type StrictEnvValidationEntry<K extends string = string> = {
   key: K;
   /** Human-readable error message. */
   message: string;
-  /** Raw value from `process.env`, if present. */
+  /**
+   * String that was validated.
+   * An environment value keeps the string that was read.
+   * A default that violates the spec uses the default rendered as a string.
+   */
   raw?: string;
   /** Error category for programmatic handling. */
   kind: StrictEnvErrorKind;
@@ -55,8 +62,8 @@ export abstract class StrictEnvError extends Error {
 /**
  * Validation error that carries one or more environment variable issues.
  *
- * Thrown by `StrictEnvResolver.resolve()` (single-entry `errors`) and
- * `StrictEnvResolver.resolves()` (multi-entry `errors`).
+ * Thrown by `StrictEnvResolver.resolve()` and `StrictEnvResolver.from().resolve()` (single-entry `errors`)
+ * and by `StrictEnvResolver.resolves()` and `StrictEnvResolver.from().resolves()` (multi-entry `errors`).
  * Individual entries are produced by the internal `parseEnvValue` helper.
  *
  * @template K - Union of environment variable keys included in `errors`.
