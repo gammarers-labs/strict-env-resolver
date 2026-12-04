@@ -22,12 +22,14 @@ export type StrictEnvNumberConstraints = {
   exclusiveMax?: number;
   /** When `true`, the value must be an integer (`Number.isInteger`). */
   integer?: boolean;
+  /** When `true`, the value must be a non-integer (`!Number.isInteger`). */
+  decimal?: boolean;
 };
 
 /**
  * Spec for a numeric environment variable.
  * Values are parsed with `Number()`; `NaN`, `Infinity`, and `-Infinity` are rejected.
- * Optional {@link StrictEnvNumberConstraints} (`min`, `max`, `exclusiveMin`, `exclusiveMax`, `integer`)
+ * Optional {@link StrictEnvNumberConstraints} (`min`, `max`, `exclusiveMin`, `exclusiveMax`, `integer`, `decimal`)
  * narrow accepted values.
  * Defaults belong in {@link StrictEnvOptions}, not on this spec.
  */
@@ -96,7 +98,7 @@ const MAX_PORT = 65535;
 /**
  * Builds a numeric env spec from optional constraints.
  *
- * @param constraints - Optional `min`, `max`, `exclusiveMin`, `exclusiveMax`, and/or `integer` bounds.
+ * @param constraints - Optional `min`, `max`, `exclusiveMin`, `exclusiveMax`, `integer`, and/or `decimal` bounds.
  * @returns Number spec for use with `resolve` or `resolves`.
  */
 const createNumberSpec = (constraints?: StrictEnvNumberConstraints): StrictEnvTypeNumber => ({
@@ -106,6 +108,7 @@ const createNumberSpec = (constraints?: StrictEnvNumberConstraints): StrictEnvTy
   ...(constraints?.exclusiveMin !== undefined ? { exclusiveMin: constraints.exclusiveMin } : {}),
   ...(constraints?.exclusiveMax !== undefined ? { exclusiveMax: constraints.exclusiveMax } : {}),
   ...(constraints?.integer !== undefined ? { integer: constraints.integer } : {}),
+  ...(constraints?.decimal !== undefined ? { decimal: constraints.decimal } : {}),
 });
 
 /**
@@ -127,6 +130,14 @@ type StrictEnvNumberPresets = {
   Negative: StrictEnvTypeNumber;
   /** Finite number `>= 0`. Sugar for `Number({ min: 0 })`. */
   NonNegative: StrictEnvTypeNumber;
+  /** Finite non-integer. Sugar for `Number({ decimal: true })`. */
+  Decimal: StrictEnvTypeNumber;
+  /** Non-integer `> 0`. Sugar for `Number({ exclusiveMin: 0, decimal: true })`. */
+  PositiveDecimal: StrictEnvTypeNumber;
+  /** Non-integer `< 0`. Sugar for `Number({ exclusiveMax: 0, decimal: true })`. */
+  NegativeDecimal: StrictEnvTypeNumber;
+  /** Non-integer `>= 0`. Sugar for `Number({ min: 0, decimal: true })`. `0` is an integer and is rejected. */
+  NonNegativeDecimal: StrictEnvTypeNumber;
   /** TCP/UDP port `1`–`65535`. Sugar for `Number({ min: 1, max: 65535, integer: true })`. */
   Port: StrictEnvTypeNumber;
 };
@@ -142,6 +153,7 @@ type StrictEnvNumberPresets = {
  * StrictEnvType.Number({ exclusiveMin: 0 })
  * StrictEnvType.Number.Port
  * StrictEnvType.Number.PositiveInteger
+ * StrictEnvType.Number.PositiveDecimal
  * ```
  */
 type StrictEnvNumberSpecFactory = {
@@ -150,7 +162,7 @@ type StrictEnvNumberSpecFactory = {
 
 /**
  * Finite-number spec that is also a constraint factory and a holder of named presets.
- * Use as `Number`, `Number({ min, max, exclusiveMin, exclusiveMax, integer })`, or `Number.Port`.
+ * Use as `Number`, `Number({ min, max, exclusiveMin, exclusiveMax, integer, decimal })`, or `Number.Port`.
  */
 const NumberSpec: StrictEnvNumberSpecFactory = Object.assign(
   (constraints?: StrictEnvNumberConstraints): StrictEnvTypeNumber => createNumberSpec(constraints),
@@ -164,6 +176,11 @@ const NumberSpec: StrictEnvNumberSpecFactory = Object.assign(
     Positive: createNumberSpec({ exclusiveMin: ZERO }),
     Negative: createNumberSpec({ exclusiveMax: ZERO }),
     NonNegative: createNumberSpec({ min: ZERO }),
+
+    Decimal: createNumberSpec({ decimal: true }),
+    PositiveDecimal: createNumberSpec({ exclusiveMin: ZERO, decimal: true }),
+    NegativeDecimal: createNumberSpec({ exclusiveMax: ZERO, decimal: true }),
+    NonNegativeDecimal: createNumberSpec({ min: ZERO, decimal: true }),
 
     Port: createNumberSpec({ min: MIN_PORT, max: MAX_PORT, integer: true }),
   } as const satisfies StrictEnvNumberPresets,
@@ -212,8 +229,8 @@ export const StrictEnvType = {
   String: { type: 'string' } as const satisfies StrictEnvTypeString,
   /**
    * Spec for a finite numeric value (`Number()` parsing; rejects `NaN` and `Infinity`).
-   * Use as `StrictEnvType.Number`, call as `StrictEnvType.Number({ min, max, exclusiveMin, exclusiveMax, integer })`,
-   * or use a nested preset such as `StrictEnvType.Number.Port`.
+   * Use as `StrictEnvType.Number`, call as `StrictEnvType.Number({ min, max, exclusiveMin, exclusiveMax, integer, decimal })`,
+   * or use a nested preset such as `StrictEnvType.Number.Port` or `StrictEnvType.Number.Decimal`.
    */
   Number: NumberSpec,
   /**
@@ -252,7 +269,10 @@ export type StrictEnvSpecToType<S> =
  * @template S - Environment variable spec type.
  */
 export type StrictEnvOptions<S extends StrictEnvSpec> = {
-  /** Fallback when the variable is unset, empty (`""`), or whitespace-only (when `trim` is enabled). */
+  /**
+   * Fallback when the variable is unset, empty (`""`), or whitespace-only (when `trim` is enabled).
+   * Number and enum defaults are checked against the spec at read time.
+   */
   default?: StrictEnvSpecToType<S>;
   /** When `true`, trims leading/trailing whitespace before validation. */
   trim?: boolean;

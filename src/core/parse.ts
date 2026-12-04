@@ -128,8 +128,8 @@ const normalizeEnvRaw = (raw: string | undefined, whitespace: EnvWhitespace): st
  * @param key - Environment variable name.
  * @param raw - Raw value from `process.env`, if present.
  * @param n - Parsed finite number.
- * @param constraints - Optional `min`, `max`, `exclusiveMin`, `exclusiveMax`, and/or `integer` constraints.
- * @throws {StrictEnvValidationError} When the number fails an integer or range constraint.
+ * @param constraints - Optional `min`, `max`, `exclusiveMin`, `exclusiveMax`, `integer`, and/or `decimal` constraints.
+ * @throws {StrictEnvValidationError} When the number fails an integer, decimal, or range constraint.
  */
 const validateNumberConstraints = <K extends string>(
   key: K,
@@ -137,11 +137,21 @@ const validateNumberConstraints = <K extends string>(
   n: number,
   constraints: StrictEnvNumberConstraints,
 ): void => {
-  // Integer first so e.g. Port `80.5` reports "expected integer", not a range error.
+  // Integer, then decimal, then range. Port `80.5` reports "expected integer".
+  // PositiveDecimal `0` reports "expected decimal", not a range error.
   if (constraints.integer === true && !Number.isInteger(n)) {
     throw new StrictEnvValidationError([{
       key,
       message: `Env ${key}: expected integer, got "${raw}"`,
+      raw,
+      kind: 'invalid_number',
+    }]);
+  }
+
+  if (constraints.decimal === true && Number.isInteger(n)) {
+    throw new StrictEnvValidationError([{
+      key,
+      message: `Env ${key}: expected decimal, got "${raw}"`,
       raw,
       kind: 'invalid_number',
     }]);
@@ -209,6 +219,105 @@ const whitespaceForOptions = <S extends StrictEnvSpec>(
 };
 
 /**
+ * Parses a normalized string as a finite number and applies number constraints.
+ *
+ * Shared by environment values and defaults so both use `parseNumber` and
+ * {@link validateNumberConstraints}.
+ *
+ * @template K - Environment variable key type.
+ * @param key - Environment variable name.
+ * @param raw - String shown in the error. The env value, or the default rendered with `String`.
+ * @param normalized - String passed to `parseNumber`.
+ * @param constraints - Optional integer, decimal, and range constraints.
+ * @returns Parsed finite number.
+ * @throws {StrictEnvValidationError} When the value is not a finite number or fails a constraint.
+ */
+const parseFiniteNumber = <K extends string>(
+  key: K,
+  raw: string | undefined,
+  normalized: string,
+  constraints: StrictEnvNumberConstraints,
+): number => {
+  const n = parseNumber(normalized);
+  if (n === undefined) {
+    throw new StrictEnvValidationError([{
+      key,
+      message: `Env ${key}: expected number, got "${raw}"`,
+      raw,
+      kind: 'invalid_number',
+    }]);
+  }
+  validateNumberConstraints(key, raw, n, constraints);
+  return n;
+};
+
+/**
+ * Requires `normalized` to be one of `choices`.
+ *
+ * Comparison is exact. Callers trim environment strings before this runs.
+ * Defaults are passed through unchanged.
+ *
+ * @template K - Environment variable key type.
+ * @param key - Environment variable name.
+ * @param raw - String shown in the error.
+ * @param normalized - Value compared to `choices`.
+ * @param choices - Allowed enum values.
+ * @returns `normalized` when it is a choice.
+ * @throws {StrictEnvValidationError} When `normalized` is not in `choices`.
+ */
+const parseEnumValue = <K extends string>(
+  key: K,
+  raw: string | undefined,
+  normalized: string,
+  choices: readonly string[],
+): string => {
+  if (!choices.includes(normalized)) {
+    throw new StrictEnvValidationError([{
+      key,
+      message: `Env ${key}: must be one of [${choices.join(', ')}]`,
+      raw,
+      kind: 'invalid_enum',
+    }]);
+  }
+  return normalized;
+};
+
+/**
+ * Checks a default against the spec.
+ *
+ * String and boolean defaults have no further constraints, so they are returned as-is.
+ * Number defaults are rendered with `String` and parsed again, so non-finite values,
+ * integer, decimal, and range rules match environment strings.
+ * Enum defaults are compared exactly and are not trimmed. A default is already a typed value.
+ *
+ * @template K - Environment variable key type.
+ * @template S - Environment variable spec type.
+ * @param key - Environment variable name.
+ * @param spec - Type spec for the value.
+ * @param defaultValue - Fallback supplied by the caller.
+ * @returns Default when it satisfies the spec.
+ * @throws {StrictEnvValidationError} When the default violates the spec.
+ */
+const parseDefaultValue = <K extends string, S extends StrictEnvSpec>(
+  key: K,
+  spec: S,
+  defaultValue: StrictEnvSpecToType<S>,
+): StrictEnvSpecToType<S> => {
+  switch (spec.type) {
+    case 'number': {
+      const rendered = String(defaultValue);
+      return parseFiniteNumber(key, rendered, rendered, spec) as StrictEnvSpecToType<S>;
+    }
+    case 'enum': {
+      const choice = String(defaultValue);
+      return parseEnumValue(key, choice, choice, spec.choices) as StrictEnvSpecToType<S>;
+    }
+    default:
+      return defaultValue;
+  }
+};
+
+/**
  * Parses a single environment variable according to the given spec.
  *
  * Central validation helper shared by `resolve` and `resolves`.
@@ -216,9 +325,11 @@ const whitespaceForOptions = <S extends StrictEnvSpec>(
  * and `resolves` can collect one error per key.
  *
  * Missing or empty (`""`) values use `defaultValue` when provided. When `trim` is enabled,
- * whitespace-only values are treated as empty. Number specs delegate to `parseNumber`, then
- * optional `min` / `max` / `exclusiveMin` / `exclusiveMax` / `integer` constraints
- * (see {@link StrictEnvNumberConstraints}).
+ * whitespace-only values are treated as empty. A default is checked with the same spec rules
+ * as a present value. Number defaults are rendered with `String` and parsed again.
+ * Enum defaults must match `choices` exactly and are not trimmed.
+ * Number specs delegate to `parseNumber`, then optional `min` / `max` / `exclusiveMin` /
+ * `exclusiveMax` / `integer` / `decimal` constraints (see {@link StrictEnvNumberConstraints}).
  * Boolean specs accept a closed, case-insensitive token set after normalization.
  * `vocabulary: 'flag'` (the default, including when omitted) accepts
  * `1`/`true`/`yes`/`on` as `true` and `0`/`false`/`no`/`off` as `false`.
@@ -232,10 +343,12 @@ const whitespaceForOptions = <S extends StrictEnvSpec>(
  * @param spec - Type spec for the value.
  * @param raw - Raw value from `process.env`, if present.
  * @param defaultValue - Fallback from {@link StrictEnvOptions.default} when `raw` is missing or empty.
+ *   Number and enum defaults are validated against the spec.
  * @param options - Optional trim override (`trim` defaults per spec type).
  * @returns Parsed value.
  * @throws {StrictEnvValidationError} When the variable is missing, empty without a default,
- *   whitespace-only without a default (when trimming), or invalid for the spec.
+ *   whitespace-only without a default (when trimming), invalid for the spec, or the default
+ *   violates the spec.
  */
 export const parseEnvValue = <K extends string, S extends StrictEnvSpec>(
   key: K,
@@ -245,11 +358,10 @@ export const parseEnvValue = <K extends string, S extends StrictEnvSpec>(
   options?: ParseEnvValueOptions<S>,
 ): StrictEnvSpecToType<S> => {
   const normalizedRaw = normalizeEnvRaw(raw, whitespaceForOptions(spec, options));
-  const hasDefault = defaultValue !== undefined;
 
   if (normalizedRaw == null || normalizedRaw === '') {
-    if (hasDefault) {
-      return defaultValue as StrictEnvSpecToType<S>;
+    if (defaultValue !== undefined) {
+      return parseDefaultValue(key, spec, defaultValue);
     }
     throw new StrictEnvValidationError([{
       key,
@@ -260,19 +372,8 @@ export const parseEnvValue = <K extends string, S extends StrictEnvSpec>(
   }
 
   switch (spec.type) {
-    case 'number': {
-      const n = parseNumber(normalizedRaw);
-      if (n === undefined) {
-        throw new StrictEnvValidationError([{
-          key,
-          message: `Env ${key}: expected number, got "${raw}"`,
-          raw,
-          kind: 'invalid_number',
-        }]);
-      }
-      validateNumberConstraints(key, raw, n, spec);
-      return n as StrictEnvSpecToType<S>;
-    }
+    case 'number':
+      return parseFiniteNumber(key, raw, normalizedRaw, spec) as StrictEnvSpecToType<S>;
     case 'boolean': {
       const parsed = parseBooleanEnvValue(normalizedRaw, spec.vocabulary);
       if (parsed === undefined) {
@@ -288,15 +389,7 @@ export const parseEnvValue = <K extends string, S extends StrictEnvSpec>(
       return parsed as StrictEnvSpecToType<S>;
     }
     case 'enum':
-      if (!spec.choices.includes(normalizedRaw)) {
-        throw new StrictEnvValidationError([{
-          key,
-          message: `Env ${key}: must be one of [${spec.choices.join(', ')}]`,
-          raw,
-          kind: 'invalid_enum',
-        }]);
-      }
-      return normalizedRaw as StrictEnvSpecToType<S>;
+      return parseEnumValue(key, raw, normalizedRaw, spec.choices) as StrictEnvSpecToType<S>;
     default:
       return normalizedRaw as StrictEnvSpecToType<S>;
   }

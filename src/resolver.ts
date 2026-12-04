@@ -84,7 +84,8 @@ const isSchemaValidationError = <K extends string>(
  * Reads and parses an environment variable according to the given spec.
  *
  * Delegates validation to `parseEnvValue`. Missing or empty (`""`) values use
- * `options.default` when provided; otherwise a `StrictEnvValidationError` is thrown.
+ * `options.default` when it satisfies the spec. A missing value with no default,
+ * and a default that violates the spec, throw `StrictEnvValidationError`.
  * Whitespace-only values are treated as missing when `trim` is enabled.
  * For `StrictEnvType.Number`, values are parsed as finite numbers (see {@link StrictEnvTypeNumber}).
  *
@@ -95,7 +96,8 @@ const isSchemaValidationError = <K extends string>(
  * @param options - Optional `{ default, trim }`; see {@link StrictEnvOptions}.
  * @returns Parsed value with type inferred from `spec`.
  * @throws {StrictEnvValidationError} When the variable is missing, empty without a default,
- *   whitespace-only without a default (when trimming), or invalid for the spec.
+ *   whitespace-only without a default (when trimming), invalid for the spec, or the default
+ *   violates the spec.
  */
 const resolve = <K extends string, S extends StrictEnvSpec = StrictEnvTypeString>(
   key: K,
@@ -115,7 +117,7 @@ const resolve = <K extends string, S extends StrictEnvSpec = StrictEnvTypeString
  *   (see {@link StrictEnvOptions} for per-key `default` / `trim`).
  * @returns Parsed environment object with types inferred from the schema.
  * @throws {StrictEnvValidationError} When one or more variables are missing, empty without a default,
- *   whitespace-only without a default (when trimming), or invalid.
+ *   whitespace-only without a default (when trimming), invalid, or a default violates the spec.
  */
 const resolves = <TSchema extends StrictEnvSchema>(schema: TSchema): StrictEnvSchemaToType<TSchema> => {
   const envs: Partial<StrictEnvSchemaToType<TSchema>> = {};

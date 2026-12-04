@@ -56,6 +56,11 @@ describe('StrictEnvResolver.resolve', () => {
       unsetEnv('TEST_STR');
     });
 
+    test('should return empty string default when missing', () => {
+      unsetEnv('TEST_STR');
+      expect(StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String, { default: '' })).toBe('');
+    });
+
     test('should throw when missing and no default', () => {
       unsetEnv('TEST_STR');
       expectResolveValidationError(
@@ -234,6 +239,38 @@ describe('StrictEnvResolver.resolve', () => {
         },
       );
       unsetEnv('TEST_NUM');
+    });
+
+    test('should reject non-integer default when missing', () => {
+      unsetEnv('TEST_NUM');
+      expectResolveValidationError(
+        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ integer: true }), { default: 1.5 }),
+        'TEST_NUM',
+        {
+          key: 'TEST_NUM',
+          message: 'Env TEST_NUM: expected integer, got "1.5"',
+          raw: '1.5',
+          kind: 'invalid_number',
+        },
+      );
+    });
+
+    test.each([
+      ['NaN', Number.NaN],
+      ['Infinity', Number.POSITIVE_INFINITY],
+      ['-Infinity', Number.NEGATIVE_INFINITY],
+    ] as const)('should reject non-finite default %s when missing', (label, defaultValue) => {
+      unsetEnv('TEST_NUM');
+      expectResolveValidationError(
+        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number, { default: defaultValue }),
+        'TEST_NUM',
+        {
+          key: 'TEST_NUM',
+          message: `Env TEST_NUM: expected number, got "${label}"`,
+          raw: label,
+          kind: 'invalid_number',
+        },
+      );
     });
 
     test('should reject value at exclusiveMin', () => {
@@ -622,6 +659,49 @@ describe('StrictEnvResolver.resolve', () => {
       unsetEnv('TEST_PORT');
       expect(StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 3000 })).toBe(3000);
     });
+
+    test('should keep a valid env value when the default violates the spec', () => {
+      setEnv('TEST_PORT', '3000');
+      expect(StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 0 })).toBe(3000);
+      unsetEnv('TEST_PORT');
+    });
+
+    test.each([
+      ['missing', undefined],
+      ['empty string', ''],
+      ['whitespace', '   '],
+    ] as const)('should reject port default 0 when %s', (_label, envValue) => {
+      if (envValue === undefined) {
+        unsetEnv('TEST_PORT');
+      } else {
+        setEnv('TEST_PORT', envValue);
+      }
+      expectResolveValidationError(
+        () => StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 0 }),
+        'TEST_PORT',
+        {
+          key: 'TEST_PORT',
+          message: 'Env TEST_PORT: must be >= 1, got 0',
+          raw: '0',
+          kind: 'invalid_number',
+        },
+      );
+      unsetEnv('TEST_PORT');
+    });
+
+    test('should reject port default above max when missing', () => {
+      unsetEnv('TEST_PORT');
+      expectResolveValidationError(
+        () => StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 99999 }),
+        'TEST_PORT',
+        {
+          key: 'TEST_PORT',
+          message: 'Env TEST_PORT: must be <= 65535, got 99999',
+          raw: '99999',
+          kind: 'invalid_number',
+        },
+      );
+    });
   });
 
   describe('boolean', () => {
@@ -787,6 +867,36 @@ describe('StrictEnvResolver.resolve', () => {
       expect(StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(choices), { default: 'a' })).toBe('a');
     });
 
+    test('should reject default outside choices when missing', () => {
+      const looseChoices: readonly string[] = ['a', 'b', 'c'];
+      unsetEnv('TEST_ENUM');
+      expectResolveValidationError(
+        () => StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(looseChoices), { default: 'x' }),
+        'TEST_ENUM',
+        {
+          key: 'TEST_ENUM',
+          message: 'Env TEST_ENUM: must be one of [a, b, c]',
+          raw: 'x',
+          kind: 'invalid_enum',
+        },
+      );
+    });
+
+    test('should reject untrimmed default that is not an exact choice', () => {
+      const looseChoices: readonly string[] = ['a', 'b', 'c'];
+      unsetEnv('TEST_ENUM');
+      expectResolveValidationError(
+        () => StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(looseChoices), { default: ' a ' }),
+        'TEST_ENUM',
+        {
+          key: 'TEST_ENUM',
+          message: 'Env TEST_ENUM: must be one of [a, b, c]',
+          raw: ' a ',
+          kind: 'invalid_enum',
+        },
+      );
+    });
+
     test('should throw when value is not in choices', () => {
       setEnv('TEST_ENUM', 'x');
       expectResolveValidationError(
@@ -840,6 +950,37 @@ describe('StrictEnvResolver.resolves', () => {
     });
     expect(envs).toEqual({ TEST_PORT: 3000 });
     unsetEnv('TEST_PORT');
+  });
+
+  test('should collect invalid defaults and throw once', () => {
+    unsetEnv('TEST_PORT');
+    unsetEnv('TEST_MODE');
+
+    try {
+      StrictEnvResolver.resolves({
+        TEST_PORT: [StrictEnvType.Number.Port, { default: 0 }],
+        TEST_MODE: [StrictEnvType.Enum(['read', 'write'] as const), { default: 'nope' }],
+      });
+      throw new Error('Expected resolves to throw');
+    } catch (e) {
+      expect(e).toBeInstanceOf(StrictEnvValidationError);
+      const ve = e as StrictEnvValidationError<'TEST_PORT' | 'TEST_MODE'>;
+      expect(ve.errors).toEqual([
+        {
+          key: 'TEST_PORT',
+          message: 'Env TEST_PORT: must be >= 1, got 0',
+          raw: '0',
+          kind: 'invalid_number',
+        },
+        {
+          key: 'TEST_MODE',
+          message: 'Env TEST_MODE: must be one of [read, write]',
+          raw: 'nope',
+          kind: 'invalid_enum',
+        },
+      ]);
+      expect(ve.keys).toEqual(['TEST_PORT', 'TEST_MODE']);
+    }
   });
 
   test('should collect invalid_number for non-numeric env value', () => {
