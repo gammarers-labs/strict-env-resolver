@@ -5,14 +5,6 @@ import {
   type StrictEnvValidationEntry,
 } from '../src';
 
-const setEnv = (key: string, value: string): void => {
-  process.env[key] = value;
-};
-
-const unsetEnv = (key: string): void => {
-  delete process.env[key];
-};
-
 const expectResolveValidationError = <K extends string>(
   fn: () => unknown,
   key: K,
@@ -38,15 +30,12 @@ describe('Number.Decimal', () => {
     ['1e-1', 0.1],
     ['  1.5  ', 1.5],
   ] as const)('should accept non-integer: %s → %s', (raw, expected) => {
-    setEnv('TEST_DEC', raw);
-    expect(StrictEnvResolver.resolve('TEST_DEC', StrictEnvType.Number.Decimal)).toBe(expected);
-    unsetEnv('TEST_DEC');
+    expect(StrictEnvResolver.from({ TEST_DEC: raw }).resolve('TEST_DEC', StrictEnvType.Number.Decimal)).toBe(expected);
   });
 
   test.each(['1', '0', '-2', '1.0'])('should reject integer: %s', (raw) => {
-    setEnv('TEST_DEC', raw);
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_DEC', StrictEnvType.Number.Decimal),
+      () => StrictEnvResolver.from({ TEST_DEC: raw }).resolve('TEST_DEC', StrictEnvType.Number.Decimal),
       'TEST_DEC',
       {
         key: 'TEST_DEC',
@@ -55,19 +44,15 @@ describe('Number.Decimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_DEC');
   });
 
   test('should accept a non-integer from the constraint factory', () => {
-    setEnv('TEST_DEC', '1.5');
-    expect(StrictEnvResolver.resolve('TEST_DEC', StrictEnvType.Number({ decimal: true }))).toBe(1.5);
-    unsetEnv('TEST_DEC');
+    expect(StrictEnvResolver.from({ TEST_DEC: '1.5' }).resolve('TEST_DEC', StrictEnvType.Number({ decimal: true }))).toBe(1.5);
   });
 
   test('should reject an integer from the constraint factory', () => {
-    setEnv('TEST_DEC', '2');
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_DEC', StrictEnvType.Number({ decimal: true })),
+      () => StrictEnvResolver.from({ TEST_DEC: '2' }).resolve('TEST_DEC', StrictEnvType.Number({ decimal: true })),
       'TEST_DEC',
       {
         key: 'TEST_DEC',
@@ -76,18 +61,15 @@ describe('Number.Decimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_DEC');
   });
 
   test('should return a non-integer default when missing', () => {
-    unsetEnv('TEST_DEC');
-    expect(StrictEnvResolver.resolve('TEST_DEC', StrictEnvType.Number.Decimal, { default: 1.5 })).toBe(1.5);
+    expect(StrictEnvResolver.from({}).resolve('TEST_DEC', StrictEnvType.Number.Decimal, { default: 1.5 })).toBe(1.5);
   });
 
   test('should reject an integer default when missing', () => {
-    unsetEnv('TEST_DEC');
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_DEC', StrictEnvType.Number.Decimal, { default: 1 }),
+      () => StrictEnvResolver.from({}).resolve('TEST_DEC', StrictEnvType.Number.Decimal, { default: 1 }),
       'TEST_DEC',
       {
         key: 'TEST_DEC',
@@ -104,15 +86,12 @@ describe('Number.PositiveDecimal', () => {
     ['0.5', 0.5],
     ['1.5', 1.5],
   ] as const)('should accept positive decimal: %s → %s', (raw, expected) => {
-    setEnv('TEST_PDEC', raw);
-    expect(StrictEnvResolver.resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal)).toBe(expected);
-    unsetEnv('TEST_PDEC');
+    expect(StrictEnvResolver.from({ TEST_PDEC: raw }).resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal)).toBe(expected);
   });
 
   test.each(['1', '1.0', '0'])('should reject integer with decimal message: %s', (raw) => {
-    setEnv('TEST_PDEC', raw);
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal),
+      () => StrictEnvResolver.from({ TEST_PDEC: raw }).resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal),
       'TEST_PDEC',
       {
         key: 'TEST_PDEC',
@@ -121,13 +100,11 @@ describe('Number.PositiveDecimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_PDEC');
   });
 
   test('should reject a negative decimal with exclusiveMin message', () => {
-    setEnv('TEST_PDEC', '-0.5');
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal),
+      () => StrictEnvResolver.from({ TEST_PDEC: '-0.5' }).resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal),
       'TEST_PDEC',
       {
         key: 'TEST_PDEC',
@@ -136,18 +113,15 @@ describe('Number.PositiveDecimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_PDEC');
   });
 
   test('should return default 0.5 when missing', () => {
-    unsetEnv('TEST_PDEC');
-    expect(StrictEnvResolver.resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal, { default: 0.5 })).toBe(0.5);
+    expect(StrictEnvResolver.from({}).resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal, { default: 0.5 })).toBe(0.5);
   });
 
   test('should reject integer default 1 when missing', () => {
-    unsetEnv('TEST_PDEC');
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal, { default: 1 }),
+      () => StrictEnvResolver.from({}).resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal, { default: 1 }),
       'TEST_PDEC',
       {
         key: 'TEST_PDEC',
@@ -159,9 +133,8 @@ describe('Number.PositiveDecimal', () => {
   });
 
   test('should reject negative default when missing', () => {
-    unsetEnv('TEST_PDEC');
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal, { default: -0.5 }),
+      () => StrictEnvResolver.from({}).resolve('TEST_PDEC', StrictEnvType.Number.PositiveDecimal, { default: -0.5 }),
       'TEST_PDEC',
       {
         key: 'TEST_PDEC',
@@ -178,15 +151,12 @@ describe('Number.NegativeDecimal', () => {
     ['-0.5', -0.5],
     ['-1.5', -1.5],
   ] as const)('should accept negative decimal: %s → %s', (raw, expected) => {
-    setEnv('TEST_NDEC', raw);
-    expect(StrictEnvResolver.resolve('TEST_NDEC', StrictEnvType.Number.NegativeDecimal)).toBe(expected);
-    unsetEnv('TEST_NDEC');
+    expect(StrictEnvResolver.from({ TEST_NDEC: raw }).resolve('TEST_NDEC', StrictEnvType.Number.NegativeDecimal)).toBe(expected);
   });
 
   test.each(['-1', '0'])('should reject integer with decimal message: %s', (raw) => {
-    setEnv('TEST_NDEC', raw);
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_NDEC', StrictEnvType.Number.NegativeDecimal),
+      () => StrictEnvResolver.from({ TEST_NDEC: raw }).resolve('TEST_NDEC', StrictEnvType.Number.NegativeDecimal),
       'TEST_NDEC',
       {
         key: 'TEST_NDEC',
@@ -195,13 +165,11 @@ describe('Number.NegativeDecimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_NDEC');
   });
 
   test('should reject a positive decimal with exclusiveMax message', () => {
-    setEnv('TEST_NDEC', '0.5');
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_NDEC', StrictEnvType.Number.NegativeDecimal),
+      () => StrictEnvResolver.from({ TEST_NDEC: '0.5' }).resolve('TEST_NDEC', StrictEnvType.Number.NegativeDecimal),
       'TEST_NDEC',
       {
         key: 'TEST_NDEC',
@@ -210,7 +178,6 @@ describe('Number.NegativeDecimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_NDEC');
   });
 });
 
@@ -219,15 +186,12 @@ describe('Number.NonNegativeDecimal', () => {
     ['0.5', 0.5],
     ['1.5', 1.5],
   ] as const)('should accept non-negative decimal: %s → %s', (raw, expected) => {
-    setEnv('TEST_NNDEC', raw);
-    expect(StrictEnvResolver.resolve('TEST_NNDEC', StrictEnvType.Number.NonNegativeDecimal)).toBe(expected);
-    unsetEnv('TEST_NNDEC');
+    expect(StrictEnvResolver.from({ TEST_NNDEC: raw }).resolve('TEST_NNDEC', StrictEnvType.Number.NonNegativeDecimal)).toBe(expected);
   });
 
   test.each(['0', '1'])('should reject integer with decimal message: %s', (raw) => {
-    setEnv('TEST_NNDEC', raw);
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_NNDEC', StrictEnvType.Number.NonNegativeDecimal),
+      () => StrictEnvResolver.from({ TEST_NNDEC: raw }).resolve('TEST_NNDEC', StrictEnvType.Number.NonNegativeDecimal),
       'TEST_NNDEC',
       {
         key: 'TEST_NNDEC',
@@ -236,13 +200,11 @@ describe('Number.NonNegativeDecimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_NNDEC');
   });
 
   test('should reject a negative decimal with min message', () => {
-    setEnv('TEST_NNDEC', '-0.1');
     expectResolveValidationError(
-      () => StrictEnvResolver.resolve('TEST_NNDEC', StrictEnvType.Number.NonNegativeDecimal),
+      () => StrictEnvResolver.from({ TEST_NNDEC: '-0.1' }).resolve('TEST_NNDEC', StrictEnvType.Number.NonNegativeDecimal),
       'TEST_NNDEC',
       {
         key: 'TEST_NNDEC',
@@ -251,6 +213,5 @@ describe('Number.NonNegativeDecimal', () => {
         kind: 'invalid_number',
       },
     );
-    unsetEnv('TEST_NNDEC');
   });
 });

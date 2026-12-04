@@ -23,7 +23,7 @@ export type StrictEnvValidationEntry<K extends string = string> = {
   message: string;
   /**
    * String that was validated.
-   * An environment value keeps the raw `process.env` string.
+   * An environment value keeps the string that was read.
    * A default that violates the spec uses the default rendered as a string.
    */
   raw?: string;

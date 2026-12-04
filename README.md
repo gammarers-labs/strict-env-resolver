@@ -5,7 +5,7 @@
 [![Node.js](https://img.shields.io/node/v/strict-env-resolver?style=flat-square)](https://www.npmjs.com/package/strict-env-resolver)
 [![build](https://img.shields.io/github/actions/workflow/status/gammarers-labs/strict-env-resolver/build.yml?label=build&style=flat-square)](https://github.com/gammarers-labs/strict-env-resolver/actions/workflows/build.yml)
 
-Type-safe environment variable resolver for Node.js. Reads and parses `process.env` with specs (`string`, `number`, `boolean`, `enum`), optional defaults, configurable trimming, and structured validation errors when values are missing or invalid.
+Type-safe environment variable resolver for Node.js. Reads and parses `process.env`, or a record passed to `from()`, with specs (`string`, `number`, `boolean`, `enum`), optional defaults, configurable trimming, and structured validation errors when values are missing or invalid.
 
 ## Features
 
@@ -14,6 +14,7 @@ Type-safe environment variable resolver for Node.js. Reads and parses `process.e
 - **Number presets**: Nested specs such as `Number.Port`, `Number.Integer`, `Number.PositiveInteger`, and `Number.PositiveDecimal`
 - **Optional defaults**: Fallback when a variable is unset, empty (`""`), or whitespace-only (when trimming is enabled). The default must satisfy the spec
 - **Configurable trim**: `trim` defaults to `true` for parsed types and `false` for strings; override per variable
+- **Env source**: `from(env)` reads a `Record<string, string | undefined>`. `from()` with no argument, and `resolve` / `resolves`, read `process.env`
 - **Batch parsing**: `resolves()` evaluates every key and throws once with all validation errors
 - **Structured errors**: `StrictEnvValidationError` exposes `errors` (`key`, `message`, `raw`, `kind`) and `keys`
 - **Boolean parsing**: closed, case-insensitive tokens. `Boolean` accepts `1` / `true` / `yes` / `on` and `0` / `false` / `no` / `off`. Any other non-empty value fails. `Boolean.Literal` accepts only `true` and `false`
@@ -21,7 +22,7 @@ Type-safe environment variable resolver for Node.js. Reads and parses `process.e
 
 ## How it works
 
-`resolve` reads one `process.env` key, trims it when trimming is enabled, parses it according to the spec, and returns a typed value or throws `StrictEnvValidationError`. Trimming defaults to on for `number`, `boolean`, and `enum`, and off for `string`; pass `options.trim` to override. `resolves` does the same for every key in a schema and throws once with every issue collected.
+`resolve` reads one `process.env` key, trims it when trimming is enabled, parses it according to the spec, and returns a typed value or throws `StrictEnvValidationError`. `from(env)` does the same against the record you pass. A missing key or a value of `undefined` is unset. `from()` with no argument reads `process.env`, which is also what `resolve` and `resolves` use. Trimming defaults to on for `number`, `boolean`, and `enum`, and off for `string`; pass `options.trim` to override. `resolves` does the same for every key in a schema and throws once with every issue collected.
 
 Unset, empty, and (when trimming) whitespace-only values use `options.default` when provided. The default is checked with the same constraints as a present value (finite number, integer, decimal, range, and enum choices). A default that violates the spec throws `StrictEnvValidationError`. Without a default, those values fail with `kind: 'missing'`. Boolean specs accept only their vocabulary's tokens (case-insensitive). Any other non-empty value fails with `kind: 'invalid_boolean'`.
 
@@ -57,6 +58,9 @@ const envs = StrictEnvResolver.resolves({
   DEBUG: [StrictEnvType.Boolean, { default: false }],
   MODE: StrictEnvType.Enum(['read', 'write'] as const),
 });
+
+const fromFile = StrictEnvResolver.from({ PORT: '3000', DEBUG: 'true' });
+const filePort = fromFile.resolve('PORT', StrictEnvType.Number.Port);
 ```
 
 Strings, custom number bounds, enums, and error handling:
@@ -139,7 +143,23 @@ try {
 - A spec (e.g. `StrictEnvType.Number.Port`)
 - A tuple `[spec, options]` (e.g. `[StrictEnvType.Number.Port, { default: 3000, trim: true }]`)
 
-Evaluates every entry in `schema`. If any value is missing, empty without a default, whitespace-only without a default (when trimming is enabled), or invalid, throws a single `StrictEnvValidationError` containing all issues.
+Evaluates every entry in `schema`. If any value is missing, empty without a default, whitespace-only without a default (when trimming is enabled), or invalid, throws a single `StrictEnvValidationError` containing all issues. Reads `process.env`. Same as `StrictEnvResolver.from().resolves(schema)`.
+
+### `StrictEnvResolver.from(env?)`
+
+| Argument | Required | Description |
+|----------|----------|-------------|
+| **env** | No | `Record<string, string \| undefined>` to read. Omit it to read `process.env`. A missing key or a value of `undefined` is unset. |
+
+Returns `{ resolve, resolves }` bound to that record. `resolve` and `resolves` on the returned object take the same arguments as `StrictEnvResolver.resolve` and `StrictEnvResolver.resolves`.
+
+```ts
+const resolver = StrictEnvResolver.from({ PORT: '3000' });
+resolver.resolve('PORT', StrictEnvType.Number.Port);
+resolver.resolves({ PORT: StrictEnvType.Number.Port });
+
+StrictEnvResolver.from().resolve('PORT', StrictEnvType.Number.Port);
+```
 
 ### `StrictEnvOptions`
 

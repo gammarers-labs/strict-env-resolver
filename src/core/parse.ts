@@ -107,7 +107,7 @@ const defaultTrimForSpec = (spec: StrictEnvSpec): EnvWhitespace => {
 /**
  * Normalizes a raw environment variable value before validation.
  *
- * @param raw - Raw value from `process.env`, if present.
+ * @param raw - Raw environment value, if present.
  * @param whitespace - `trim` removes leading and trailing whitespace. `preserve` keeps the raw value.
  * @returns Normalized value, or `undefined` when unset.
  */
@@ -126,7 +126,7 @@ const normalizeEnvRaw = (raw: string | undefined, whitespace: EnvWhitespace): st
  *
  * @template K - Environment variable key type.
  * @param key - Environment variable name.
- * @param raw - Raw value from `process.env`, if present.
+ * @param raw - Raw environment value, if present.
  * @param n - Parsed finite number.
  * @param constraints - Optional `min`, `max`, `exclusiveMin`, `exclusiveMax`, `integer`, and/or `decimal` constraints.
  * @throws {StrictEnvValidationError} When the number fails an integer, decimal, or range constraint.
@@ -341,7 +341,7 @@ const parseDefaultValue = <K extends string, S extends StrictEnvSpec>(
  * @template S - Environment variable spec type.
  * @param key - Environment variable name.
  * @param spec - Type spec for the value.
- * @param raw - Raw value from `process.env`, if present.
+ * @param raw - Raw environment value, if present.
  * @param defaultValue - Fallback from {@link StrictEnvOptions.default} when `raw` is missing or empty.
  *   Number and enum defaults are validated against the spec.
  * @param options - Optional trim override (`trim` defaults per spec type).

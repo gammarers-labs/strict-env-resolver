@@ -5,14 +5,6 @@ import {
   type StrictEnvValidationEntry,
 } from '../src';
 
-const setEnv = (key: string, value: string): void => {
-  process.env[key] = value;
-};
-
-const unsetEnv = (key: string): void => {
-  delete process.env[key];
-};
-
 const expectResolveValidationError = <K extends string>(
   fn: () => unknown,
   key: K,
@@ -34,37 +26,28 @@ const expectResolveValidationError = <K extends string>(
 describe('StrictEnvResolver.resolve', () => {
   describe('string', () => {
     test('should default to String type when spec omitted', () => {
-      setEnv('TEST_STR', 'hello');
-      expect(StrictEnvResolver.resolve('TEST_STR')).toBe('hello');
-      unsetEnv('TEST_STR');
+      expect(StrictEnvResolver.from({ TEST_STR: 'hello' }).resolve('TEST_STR')).toBe('hello');
     });
 
     test('should return value when set', () => {
-      setEnv('TEST_STR', 'test');
-      expect(StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String)).toBe('test');
-      unsetEnv('TEST_STR');
+      expect(StrictEnvResolver.from({ TEST_STR: 'test' }).resolve('TEST_STR', StrictEnvType.String)).toBe('test');
     });
 
     test('should return default when missing', () => {
-      unsetEnv('TEST_STR');
-      expect(StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String, { default: 'fallback' })).toBe('fallback');
+      expect(StrictEnvResolver.from({}).resolve('TEST_STR', StrictEnvType.String, { default: 'fallback' })).toBe('fallback');
     });
 
     test('should return default when empty string', () => {
-      setEnv('TEST_STR', '');
-      expect(StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String, { default: 'fallback' })).toBe('fallback');
-      unsetEnv('TEST_STR');
+      expect(StrictEnvResolver.from({ TEST_STR: '' }).resolve('TEST_STR', StrictEnvType.String, { default: 'fallback' })).toBe('fallback');
     });
 
     test('should return empty string default when missing', () => {
-      unsetEnv('TEST_STR');
-      expect(StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String, { default: '' })).toBe('');
+      expect(StrictEnvResolver.from({}).resolve('TEST_STR', StrictEnvType.String, { default: '' })).toBe('');
     });
 
     test('should throw when missing and no default', () => {
-      unsetEnv('TEST_STR');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String),
+        () => StrictEnvResolver.from({}).resolve('TEST_STR', StrictEnvType.String),
         'TEST_STR',
         {
           key: 'TEST_STR',
@@ -76,15 +59,12 @@ describe('StrictEnvResolver.resolve', () => {
     });
 
     test('should return whitespace-only value as-is by default', () => {
-      setEnv('TEST_STR', '   ');
-      expect(StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String)).toBe('   ');
-      unsetEnv('TEST_STR');
+      expect(StrictEnvResolver.from({ TEST_STR: '   ' }).resolve('TEST_STR', StrictEnvType.String)).toBe('   ');
     });
 
     test('should treat whitespace-only as missing when trim is true', () => {
-      setEnv('TEST_STR', '   ');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String, { trim: true }),
+        () => StrictEnvResolver.from({ TEST_STR: '   ' }).resolve('TEST_STR', StrictEnvType.String, { trim: true }),
         'TEST_STR',
         {
           key: 'TEST_STR',
@@ -93,13 +73,10 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'missing',
         },
       );
-      unsetEnv('TEST_STR');
     });
 
     test('should return trimmed value when trim is true', () => {
-      setEnv('TEST_STR', '  hello  ');
-      expect(StrictEnvResolver.resolve('TEST_STR', StrictEnvType.String, { trim: true })).toBe('hello');
-      unsetEnv('TEST_STR');
+      expect(StrictEnvResolver.from({ TEST_STR: '  hello  ' }).resolve('TEST_STR', StrictEnvType.String, { trim: true })).toBe('hello');
     });
   });
 
@@ -115,25 +92,19 @@ describe('StrictEnvResolver.resolve', () => {
       ['+42', 42],
       ['0x10', 16],
     ] as const)('should parse valid number: %s → %s', (raw, expected) => {
-      setEnv('TEST_NUM', raw);
-      expect(StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number)).toBe(expected);
-      unsetEnv('TEST_NUM');
+      expect(StrictEnvResolver.from({ TEST_NUM: raw }).resolve('TEST_NUM', StrictEnvType.Number)).toBe(expected);
     });
 
     test('should return default when missing', () => {
-      unsetEnv('TEST_NUM');
-      expect(StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number, { default: 100 })).toBe(100);
+      expect(StrictEnvResolver.from({}).resolve('TEST_NUM', StrictEnvType.Number, { default: 100 })).toBe(100);
     });
 
     test('should return default when empty string', () => {
-      setEnv('TEST_NUM', '');
-      expect(StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number, { default: 100 })).toBe(100);
-      unsetEnv('TEST_NUM');
+      expect(StrictEnvResolver.from({ TEST_NUM: '' }).resolve('TEST_NUM', StrictEnvType.Number, { default: 100 })).toBe(100);
     });
 
     test('should throw when missing and no default', () => {
-      unsetEnv('TEST_NUM');
-      expect(() => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number)).toThrow(
+      expect(() => StrictEnvResolver.from({}).resolve('TEST_NUM', StrictEnvType.Number)).toThrow(
         'Missing required environment variable: TEST_NUM',
       );
     });
@@ -144,9 +115,8 @@ describe('StrictEnvResolver.resolve', () => {
       '-Infinity',
       'NaN',
     ])('should reject non-finite number: %s', (raw) => {
-      setEnv('TEST_NUM', raw);
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number),
+        () => StrictEnvResolver.from({ TEST_NUM: raw }).resolve('TEST_NUM', StrictEnvType.Number),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -155,13 +125,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NUM');
     });
 
     test('should treat whitespace-only as missing', () => {
-      setEnv('TEST_NUM', '   ');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number),
+        () => StrictEnvResolver.from({ TEST_NUM: '   ' }).resolve('TEST_NUM', StrictEnvType.Number),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -170,14 +138,12 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'missing',
         },
       );
-      unsetEnv('TEST_NUM');
     });
 
     test('should reject when Number.isFinite returns false for digit string', () => {
       const isFiniteSpy = jest.spyOn(Number, 'isFinite').mockReturnValue(false);
-      setEnv('TEST_NUM', '42');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number),
+        () => StrictEnvResolver.from({ TEST_NUM: '42' }).resolve('TEST_NUM', StrictEnvType.Number),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -187,19 +153,15 @@ describe('StrictEnvResolver.resolve', () => {
         },
       );
       isFiniteSpy.mockRestore();
-      unsetEnv('TEST_NUM');
     });
 
     test('should accept value within Number constraints', () => {
-      setEnv('TEST_NUM', '10');
-      expect(StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ min: 1, max: 100 }))).toBe(10);
-      unsetEnv('TEST_NUM');
+      expect(StrictEnvResolver.from({ TEST_NUM: '10' }).resolve('TEST_NUM', StrictEnvType.Number({ min: 1, max: 100 }))).toBe(10);
     });
 
     test('should reject value below min', () => {
-      setEnv('TEST_NUM', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ min: 1 })),
+        () => StrictEnvResolver.from({ TEST_NUM: '0' }).resolve('TEST_NUM', StrictEnvType.Number({ min: 1 })),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -208,13 +170,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NUM');
     });
 
     test('should reject value above max', () => {
-      setEnv('TEST_NUM', '101');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ max: 100 })),
+        () => StrictEnvResolver.from({ TEST_NUM: '101' }).resolve('TEST_NUM', StrictEnvType.Number({ max: 100 })),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -223,13 +183,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NUM');
     });
 
     test('should reject non-integer when integer constraint is set', () => {
-      setEnv('TEST_NUM', '3.14');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ integer: true })),
+        () => StrictEnvResolver.from({ TEST_NUM: '3.14' }).resolve('TEST_NUM', StrictEnvType.Number({ integer: true })),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -238,13 +196,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NUM');
     });
 
     test('should reject non-integer default when missing', () => {
-      unsetEnv('TEST_NUM');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ integer: true }), { default: 1.5 }),
+        () => StrictEnvResolver.from({}).resolve('TEST_NUM', StrictEnvType.Number({ integer: true }), { default: 1.5 }),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -260,9 +216,8 @@ describe('StrictEnvResolver.resolve', () => {
       ['Infinity', Number.POSITIVE_INFINITY],
       ['-Infinity', Number.NEGATIVE_INFINITY],
     ] as const)('should reject non-finite default %s when missing', (label, defaultValue) => {
-      unsetEnv('TEST_NUM');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number, { default: defaultValue }),
+        () => StrictEnvResolver.from({}).resolve('TEST_NUM', StrictEnvType.Number, { default: defaultValue }),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -274,9 +229,8 @@ describe('StrictEnvResolver.resolve', () => {
     });
 
     test('should reject value at exclusiveMin', () => {
-      setEnv('TEST_NUM', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMin: 0 })),
+        () => StrictEnvResolver.from({ TEST_NUM: '0' }).resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMin: 0 })),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -285,19 +239,15 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NUM');
     });
 
     test('should accept value above exclusiveMin', () => {
-      setEnv('TEST_NUM', '0.1');
-      expect(StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMin: 0 }))).toBe(0.1);
-      unsetEnv('TEST_NUM');
+      expect(StrictEnvResolver.from({ TEST_NUM: '0.1' }).resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMin: 0 }))).toBe(0.1);
     });
 
     test('should reject value at exclusiveMax', () => {
-      setEnv('TEST_NUM', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMax: 0 })),
+        () => StrictEnvResolver.from({ TEST_NUM: '0' }).resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMax: 0 })),
         'TEST_NUM',
         {
           key: 'TEST_NUM',
@@ -306,13 +256,10 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NUM');
     });
 
     test('should accept value below exclusiveMax', () => {
-      setEnv('TEST_NUM', '-0.1');
-      expect(StrictEnvResolver.resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMax: 0 }))).toBe(-0.1);
-      unsetEnv('TEST_NUM');
+      expect(StrictEnvResolver.from({ TEST_NUM: '-0.1' }).resolve('TEST_NUM', StrictEnvType.Number({ exclusiveMax: 0 }))).toBe(-0.1);
     });
   });
 
@@ -323,15 +270,12 @@ describe('StrictEnvResolver.resolve', () => {
       ['42', 42],
       ['  7  ', 7],
     ] as const)('should accept integer: %s → %s', (raw, expected) => {
-      setEnv('TEST_INT', raw);
-      expect(StrictEnvResolver.resolve('TEST_INT', StrictEnvType.Number.Integer)).toBe(expected);
-      unsetEnv('TEST_INT');
+      expect(StrictEnvResolver.from({ TEST_INT: raw }).resolve('TEST_INT', StrictEnvType.Number.Integer)).toBe(expected);
     });
 
     test('should reject float with integer message', () => {
-      setEnv('TEST_INT', '1.5');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_INT', StrictEnvType.Number.Integer),
+        () => StrictEnvResolver.from({ TEST_INT: '1.5' }).resolve('TEST_INT', StrictEnvType.Number.Integer),
         'TEST_INT',
         {
           key: 'TEST_INT',
@@ -340,7 +284,6 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_INT');
     });
   });
 
@@ -350,23 +293,18 @@ describe('StrictEnvResolver.resolve', () => {
       ['42', 42],
       ['  7  ', 7],
     ] as const)('should accept positive integer: %s → %s', (raw, expected) => {
-      setEnv('TEST_POS', raw);
-      expect(StrictEnvResolver.resolve('TEST_POS', StrictEnvType.Number.PositiveInteger)).toBe(expected);
-      unsetEnv('TEST_POS');
+      expect(StrictEnvResolver.from({ TEST_POS: raw }).resolve('TEST_POS', StrictEnvType.Number.PositiveInteger)).toBe(expected);
     });
 
     test.each(['0', '-1', '3.14', '1.5'])('should reject non-positive-integer: %s', (raw) => {
-      setEnv('TEST_POS', raw);
-      expect(() => StrictEnvResolver.resolve('TEST_POS', StrictEnvType.Number.PositiveInteger)).toThrow(
+      expect(() => StrictEnvResolver.from({ TEST_POS: raw }).resolve('TEST_POS', StrictEnvType.Number.PositiveInteger)).toThrow(
         StrictEnvValidationError,
       );
-      unsetEnv('TEST_POS');
     });
 
     test('should reject zero with min message', () => {
-      setEnv('TEST_POS', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_POS', StrictEnvType.Number.PositiveInteger),
+        () => StrictEnvResolver.from({ TEST_POS: '0' }).resolve('TEST_POS', StrictEnvType.Number.PositiveInteger),
         'TEST_POS',
         {
           key: 'TEST_POS',
@@ -375,13 +313,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_POS');
     });
 
     test('should reject float with integer message', () => {
-      setEnv('TEST_POS', '1.5');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_POS', StrictEnvType.Number.PositiveInteger),
+        () => StrictEnvResolver.from({ TEST_POS: '1.5' }).resolve('TEST_POS', StrictEnvType.Number.PositiveInteger),
         'TEST_POS',
         {
           key: 'TEST_POS',
@@ -390,12 +326,10 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_POS');
     });
 
     test('should return default when missing', () => {
-      unsetEnv('TEST_POS');
-      expect(StrictEnvResolver.resolve('TEST_POS', StrictEnvType.Number.PositiveInteger, { default: 1 })).toBe(1);
+      expect(StrictEnvResolver.from({}).resolve('TEST_POS', StrictEnvType.Number.PositiveInteger, { default: 1 })).toBe(1);
     });
   });
 
@@ -405,23 +339,18 @@ describe('StrictEnvResolver.resolve', () => {
       ['-42', -42],
       ['  -7  ', -7],
     ] as const)('should accept negative integer: %s → %s', (raw, expected) => {
-      setEnv('TEST_NEG', raw);
-      expect(StrictEnvResolver.resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger)).toBe(expected);
-      unsetEnv('TEST_NEG');
+      expect(StrictEnvResolver.from({ TEST_NEG: raw }).resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger)).toBe(expected);
     });
 
     test.each(['0', '1', '-3.14', '-1.5'])('should reject non-negative-integer: %s', (raw) => {
-      setEnv('TEST_NEG', raw);
-      expect(() => StrictEnvResolver.resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger)).toThrow(
+      expect(() => StrictEnvResolver.from({ TEST_NEG: raw }).resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger)).toThrow(
         StrictEnvValidationError,
       );
-      unsetEnv('TEST_NEG');
     });
 
     test('should reject zero with max message', () => {
-      setEnv('TEST_NEG', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger),
+        () => StrictEnvResolver.from({ TEST_NEG: '0' }).resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger),
         'TEST_NEG',
         {
           key: 'TEST_NEG',
@@ -430,13 +359,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NEG');
     });
 
     test('should reject float with integer message', () => {
-      setEnv('TEST_NEG', '-1.5');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger),
+        () => StrictEnvResolver.from({ TEST_NEG: '-1.5' }).resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger),
         'TEST_NEG',
         {
           key: 'TEST_NEG',
@@ -445,12 +372,10 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NEG');
     });
 
     test('should return default when missing', () => {
-      unsetEnv('TEST_NEG');
-      expect(StrictEnvResolver.resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger, { default: -1 })).toBe(-1);
+      expect(StrictEnvResolver.from({}).resolve('TEST_NEG', StrictEnvType.Number.NegativeInteger, { default: -1 })).toBe(-1);
     });
   });
 
@@ -460,15 +385,12 @@ describe('StrictEnvResolver.resolve', () => {
       ['1', 1],
       ['  7  ', 7],
     ] as const)('should accept non-negative integer: %s → %s', (raw, expected) => {
-      setEnv('TEST_NNI', raw);
-      expect(StrictEnvResolver.resolve('TEST_NNI', StrictEnvType.Number.NonNegativeInteger)).toBe(expected);
-      unsetEnv('TEST_NNI');
+      expect(StrictEnvResolver.from({ TEST_NNI: raw }).resolve('TEST_NNI', StrictEnvType.Number.NonNegativeInteger)).toBe(expected);
     });
 
     test('should reject negative with min message', () => {
-      setEnv('TEST_NNI', '-1');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NNI', StrictEnvType.Number.NonNegativeInteger),
+        () => StrictEnvResolver.from({ TEST_NNI: '-1' }).resolve('TEST_NNI', StrictEnvType.Number.NonNegativeInteger),
         'TEST_NNI',
         {
           key: 'TEST_NNI',
@@ -477,13 +399,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NNI');
     });
 
     test('should reject float with integer message', () => {
-      setEnv('TEST_NNI', '0.5');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NNI', StrictEnvType.Number.NonNegativeInteger),
+        () => StrictEnvResolver.from({ TEST_NNI: '0.5' }).resolve('TEST_NNI', StrictEnvType.Number.NonNegativeInteger),
         'TEST_NNI',
         {
           key: 'TEST_NNI',
@@ -492,7 +412,6 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NNI');
     });
   });
 
@@ -502,15 +421,12 @@ describe('StrictEnvResolver.resolve', () => {
       ['1', 1],
       ['3.14', 3.14],
     ] as const)('should accept positive number: %s → %s', (raw, expected) => {
-      setEnv('TEST_POSN', raw);
-      expect(StrictEnvResolver.resolve('TEST_POSN', StrictEnvType.Number.Positive)).toBe(expected);
-      unsetEnv('TEST_POSN');
+      expect(StrictEnvResolver.from({ TEST_POSN: raw }).resolve('TEST_POSN', StrictEnvType.Number.Positive)).toBe(expected);
     });
 
     test('should reject zero with exclusiveMin message', () => {
-      setEnv('TEST_POSN', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_POSN', StrictEnvType.Number.Positive),
+        () => StrictEnvResolver.from({ TEST_POSN: '0' }).resolve('TEST_POSN', StrictEnvType.Number.Positive),
         'TEST_POSN',
         {
           key: 'TEST_POSN',
@@ -519,13 +435,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_POSN');
     });
 
     test('should reject negative with exclusiveMin message', () => {
-      setEnv('TEST_POSN', '-1');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_POSN', StrictEnvType.Number.Positive),
+        () => StrictEnvResolver.from({ TEST_POSN: '-1' }).resolve('TEST_POSN', StrictEnvType.Number.Positive),
         'TEST_POSN',
         {
           key: 'TEST_POSN',
@@ -534,7 +448,6 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_POSN');
     });
   });
 
@@ -544,15 +457,12 @@ describe('StrictEnvResolver.resolve', () => {
       ['-1', -1],
       ['-3.14', -3.14],
     ] as const)('should accept negative number: %s → %s', (raw, expected) => {
-      setEnv('TEST_NEGN', raw);
-      expect(StrictEnvResolver.resolve('TEST_NEGN', StrictEnvType.Number.Negative)).toBe(expected);
-      unsetEnv('TEST_NEGN');
+      expect(StrictEnvResolver.from({ TEST_NEGN: raw }).resolve('TEST_NEGN', StrictEnvType.Number.Negative)).toBe(expected);
     });
 
     test('should reject zero with exclusiveMax message', () => {
-      setEnv('TEST_NEGN', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NEGN', StrictEnvType.Number.Negative),
+        () => StrictEnvResolver.from({ TEST_NEGN: '0' }).resolve('TEST_NEGN', StrictEnvType.Number.Negative),
         'TEST_NEGN',
         {
           key: 'TEST_NEGN',
@@ -561,7 +471,6 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NEGN');
     });
   });
 
@@ -571,15 +480,12 @@ describe('StrictEnvResolver.resolve', () => {
       ['0.5', 0.5],
       ['1', 1],
     ] as const)('should accept non-negative number: %s → %s', (raw, expected) => {
-      setEnv('TEST_NN', raw);
-      expect(StrictEnvResolver.resolve('TEST_NN', StrictEnvType.Number.NonNegative)).toBe(expected);
-      unsetEnv('TEST_NN');
+      expect(StrictEnvResolver.from({ TEST_NN: raw }).resolve('TEST_NN', StrictEnvType.Number.NonNegative)).toBe(expected);
     });
 
     test('should reject negative with min message', () => {
-      setEnv('TEST_NN', '-0.1');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_NN', StrictEnvType.Number.NonNegative),
+        () => StrictEnvResolver.from({ TEST_NN: '-0.1' }).resolve('TEST_NN', StrictEnvType.Number.NonNegative),
         'TEST_NN',
         {
           key: 'TEST_NN',
@@ -588,7 +494,6 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_NN');
     });
   });
 
@@ -604,15 +509,12 @@ describe('StrictEnvResolver.resolve', () => {
       [String(maxPort), maxPort],
       ['  3000  ', 3000],
     ] as const)('should accept port: %s → %s', (raw, expected) => {
-      setEnv('TEST_PORT', raw);
-      expect(StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port)).toBe(expected);
-      unsetEnv('TEST_PORT');
+      expect(StrictEnvResolver.from({ TEST_PORT: raw }).resolve('TEST_PORT', StrictEnvType.Number.Port)).toBe(expected);
     });
 
     test('should reject zero with min message', () => {
-      setEnv('TEST_PORT', '0');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port),
+        () => StrictEnvResolver.from({ TEST_PORT: '0' }).resolve('TEST_PORT', StrictEnvType.Number.Port),
         'TEST_PORT',
         {
           key: 'TEST_PORT',
@@ -621,14 +523,12 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_PORT');
     });
 
     test('should reject value above max port', () => {
       const raw = String(aboveMaxPort);
-      setEnv('TEST_PORT', raw);
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port),
+        () => StrictEnvResolver.from({ TEST_PORT: raw }).resolve('TEST_PORT', StrictEnvType.Number.Port),
         'TEST_PORT',
         {
           key: 'TEST_PORT',
@@ -637,13 +537,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_PORT');
     });
 
     test('should reject float with integer message', () => {
-      setEnv('TEST_PORT', '80.5');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port),
+        () => StrictEnvResolver.from({ TEST_PORT: '80.5' }).resolve('TEST_PORT', StrictEnvType.Number.Port),
         'TEST_PORT',
         {
           key: 'TEST_PORT',
@@ -652,18 +550,14 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_PORT');
     });
 
     test('should return default when missing', () => {
-      unsetEnv('TEST_PORT');
-      expect(StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 3000 })).toBe(3000);
+      expect(StrictEnvResolver.from({}).resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 3000 })).toBe(3000);
     });
 
     test('should keep a valid env value when the default violates the spec', () => {
-      setEnv('TEST_PORT', '3000');
-      expect(StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 0 })).toBe(3000);
-      unsetEnv('TEST_PORT');
+      expect(StrictEnvResolver.from({ TEST_PORT: '3000' }).resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 0 })).toBe(3000);
     });
 
     test.each([
@@ -671,13 +565,8 @@ describe('StrictEnvResolver.resolve', () => {
       ['empty string', ''],
       ['whitespace', '   '],
     ] as const)('should reject port default 0 when %s', (_label, envValue) => {
-      if (envValue === undefined) {
-        unsetEnv('TEST_PORT');
-      } else {
-        setEnv('TEST_PORT', envValue);
-      }
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 0 }),
+        () => StrictEnvResolver.from({ TEST_PORT: envValue }).resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 0 }),
         'TEST_PORT',
         {
           key: 'TEST_PORT',
@@ -686,13 +575,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_number',
         },
       );
-      unsetEnv('TEST_PORT');
     });
 
     test('should reject port default above max when missing', () => {
-      unsetEnv('TEST_PORT');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 99999 }),
+        () => StrictEnvResolver.from({}).resolve('TEST_PORT', StrictEnvType.Number.Port, { default: 99999 }),
         'TEST_PORT',
         {
           key: 'TEST_PORT',
@@ -706,41 +593,30 @@ describe('StrictEnvResolver.resolve', () => {
 
   describe('boolean', () => {
     test.each(['1', 'true', 'TRUE', 'yes', 'on'])('should parse %s as true', (val) => {
-      setEnv('TEST_BOOL', val);
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(true);
-      unsetEnv('TEST_BOOL');
+      expect(StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(true);
     });
 
     test.each(['  true  ', ' 1 ', ' YES '])('should parse trimmed %s as true', (val) => {
-      setEnv('TEST_BOOL', val);
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(true);
-      unsetEnv('TEST_BOOL');
+      expect(StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(true);
     });
 
     test('should treat whitespace-only as missing', () => {
-      setEnv('TEST_BOOL', '   ');
-      expect(() => StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean)).toThrow(
+      expect(() => StrictEnvResolver.from({ TEST_BOOL: '   ' }).resolve('TEST_BOOL', StrictEnvType.Boolean)).toThrow(
         'Missing required environment variable: TEST_BOOL',
       );
-      unsetEnv('TEST_BOOL');
     });
 
     test.each(['0', 'false', 'FALSE', 'False', 'no', 'NO', 'off', 'OFF'])('should parse %s as false', (val) => {
-      setEnv('TEST_BOOL', val);
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(false);
-      unsetEnv('TEST_BOOL');
+      expect(StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(false);
     });
 
     test.each(['  false  ', ' 0 ', ' NO '])('should parse trimmed %s as false', (val) => {
-      setEnv('TEST_BOOL', val);
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(false);
-      unsetEnv('TEST_BOOL');
+      expect(StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean)).toBe(false);
     });
 
     test.each(['enabled', 'truee', '2'])('should reject %s', (val) => {
-      setEnv('TEST_BOOL', val);
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean),
+        () => StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean),
         'TEST_BOOL',
         {
           key: 'TEST_BOOL',
@@ -749,13 +625,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_boolean',
         },
       );
-      unsetEnv('TEST_BOOL');
     });
 
     test('should keep surrounding whitespace when trim is false', () => {
-      setEnv('TEST_BOOL', ' true ');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean, { trim: false }),
+        () => StrictEnvResolver.from({ TEST_BOOL: ' true ' }).resolve('TEST_BOOL', StrictEnvType.Boolean, { trim: false }),
         'TEST_BOOL',
         {
           key: 'TEST_BOOL',
@@ -764,13 +638,11 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_boolean',
         },
       );
-      unsetEnv('TEST_BOOL');
     });
 
     test('should reject unknown tokens after trim', () => {
-      setEnv('TEST_BOOL', '  enabled  ');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean),
+        () => StrictEnvResolver.from({ TEST_BOOL: '  enabled  ' }).resolve('TEST_BOOL', StrictEnvType.Boolean),
         'TEST_BOOL',
         {
           key: 'TEST_BOOL',
@@ -779,15 +651,12 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_boolean',
         },
       );
-      unsetEnv('TEST_BOOL');
     });
 
     test('should use the flag vocabulary when vocabulary is omitted', () => {
-      setEnv('TEST_BOOL', 'yes');
-      expect(StrictEnvResolver.resolve('TEST_BOOL', { type: 'boolean' })).toBe(true);
-      setEnv('TEST_BOOL', 'enabled');
+      expect(StrictEnvResolver.from({ TEST_BOOL: 'yes' }).resolve('TEST_BOOL', { type: 'boolean' })).toBe(true);
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_BOOL', { type: 'boolean' }),
+        () => StrictEnvResolver.from({ TEST_BOOL: 'enabled' }).resolve('TEST_BOOL', { type: 'boolean' }),
         'TEST_BOOL',
         {
           key: 'TEST_BOOL',
@@ -796,23 +665,18 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_boolean',
         },
       );
-      unsetEnv('TEST_BOOL');
     });
 
     test('should return default when empty string', () => {
-      setEnv('TEST_BOOL', '');
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean, { default: true })).toBe(true);
-      unsetEnv('TEST_BOOL');
+      expect(StrictEnvResolver.from({ TEST_BOOL: '' }).resolve('TEST_BOOL', StrictEnvType.Boolean, { default: true })).toBe(true);
     });
 
     test('should return default when missing', () => {
-      unsetEnv('TEST_BOOL');
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean, { default: true })).toBe(true);
+      expect(StrictEnvResolver.from({}).resolve('TEST_BOOL', StrictEnvType.Boolean, { default: true })).toBe(true);
     });
 
     test('should throw when missing and no default', () => {
-      unsetEnv('TEST_BOOL');
-      expect(() => StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean)).toThrow(
+      expect(() => StrictEnvResolver.from({}).resolve('TEST_BOOL', StrictEnvType.Boolean)).toThrow(
         'Missing required environment variable: TEST_BOOL',
       );
     });
@@ -820,21 +684,18 @@ describe('StrictEnvResolver.resolve', () => {
 
   describe('Boolean.Literal', () => {
     test.each(['true', 'TRUE', 'True', 'false', 'FALSE', 'False'])('should parse %s', (val) => {
-      setEnv('TEST_BOOL', val);
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean.Literal)).toBe(val.toLowerCase() === 'true');
-      unsetEnv('TEST_BOOL');
+      expect(StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean.Literal)).toBe(val.toLowerCase() === 'true');
     });
 
     test.each(['  true  ', '  FALSE  '])('should parse trimmed %s', (val) => {
-      setEnv('TEST_BOOL', val);
-      expect(StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean.Literal)).toBe(val.trim().toLowerCase() === 'true');
-      unsetEnv('TEST_BOOL');
+      expect(
+        StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean.Literal),
+      ).toBe(val.trim().toLowerCase() === 'true');
     });
 
     test.each(['1', '0', 'yes', 'no', 'on', 'off', 'enabled'])('should reject %s', (val) => {
-      setEnv('TEST_BOOL', val);
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_BOOL', StrictEnvType.Boolean.Literal),
+        () => StrictEnvResolver.from({ TEST_BOOL: val }).resolve('TEST_BOOL', StrictEnvType.Boolean.Literal),
         'TEST_BOOL',
         {
           key: 'TEST_BOOL',
@@ -843,7 +704,6 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_boolean',
         },
       );
-      unsetEnv('TEST_BOOL');
     });
   });
 
@@ -851,27 +711,21 @@ describe('StrictEnvResolver.resolve', () => {
     const choices = ['a', 'b', 'c'] as const;
 
     test('should return value when in choices', () => {
-      setEnv('TEST_ENUM', 'b');
-      expect(StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(choices))).toBe('b');
-      unsetEnv('TEST_ENUM');
+      expect(StrictEnvResolver.from({ TEST_ENUM: 'b' }).resolve('TEST_ENUM', StrictEnvType.Enum(choices))).toBe('b');
     });
 
     test('should return trimmed value when surrounded by whitespace', () => {
-      setEnv('TEST_ENUM', '  b  ');
-      expect(StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(choices))).toBe('b');
-      unsetEnv('TEST_ENUM');
+      expect(StrictEnvResolver.from({ TEST_ENUM: '  b  ' }).resolve('TEST_ENUM', StrictEnvType.Enum(choices))).toBe('b');
     });
 
     test('should return default when missing', () => {
-      unsetEnv('TEST_ENUM');
-      expect(StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(choices), { default: 'a' })).toBe('a');
+      expect(StrictEnvResolver.from({}).resolve('TEST_ENUM', StrictEnvType.Enum(choices), { default: 'a' })).toBe('a');
     });
 
     test('should reject default outside choices when missing', () => {
       const looseChoices: readonly string[] = ['a', 'b', 'c'];
-      unsetEnv('TEST_ENUM');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(looseChoices), { default: 'x' }),
+        () => StrictEnvResolver.from({}).resolve('TEST_ENUM', StrictEnvType.Enum(looseChoices), { default: 'x' }),
         'TEST_ENUM',
         {
           key: 'TEST_ENUM',
@@ -884,9 +738,8 @@ describe('StrictEnvResolver.resolve', () => {
 
     test('should reject untrimmed default that is not an exact choice', () => {
       const looseChoices: readonly string[] = ['a', 'b', 'c'];
-      unsetEnv('TEST_ENUM');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(looseChoices), { default: ' a ' }),
+        () => StrictEnvResolver.from({}).resolve('TEST_ENUM', StrictEnvType.Enum(looseChoices), { default: ' a ' }),
         'TEST_ENUM',
         {
           key: 'TEST_ENUM',
@@ -898,9 +751,8 @@ describe('StrictEnvResolver.resolve', () => {
     });
 
     test('should throw when value is not in choices', () => {
-      setEnv('TEST_ENUM', 'x');
       expectResolveValidationError(
-        () => StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(choices)),
+        () => StrictEnvResolver.from({ TEST_ENUM: 'x' }).resolve('TEST_ENUM', StrictEnvType.Enum(choices)),
         'TEST_ENUM',
         {
           key: 'TEST_ENUM',
@@ -909,12 +761,10 @@ describe('StrictEnvResolver.resolve', () => {
           kind: 'invalid_enum',
         },
       );
-      unsetEnv('TEST_ENUM');
     });
 
     test('should throw when missing and no default', () => {
-      unsetEnv('TEST_ENUM');
-      expect(() => StrictEnvResolver.resolve('TEST_ENUM', StrictEnvType.Enum(choices))).toThrow(
+      expect(() => StrictEnvResolver.from({}).resolve('TEST_ENUM', StrictEnvType.Enum(choices))).toThrow(
         'Missing required environment variable: TEST_ENUM',
       );
     });
@@ -923,10 +773,8 @@ describe('StrictEnvResolver.resolve', () => {
 
 describe('StrictEnvResolver.resolves', () => {
   test('should return parsed values with defaults', () => {
-    setEnv('TEST_PORT', '1234');
-    unsetEnv('TEST_MODE');
 
-    const envs = StrictEnvResolver.resolves({
+    const envs = StrictEnvResolver.from({ TEST_PORT: '1234' }).resolves({
       TEST_PORT: StrictEnvType.Number.Port,
       TEST_DEBUG: [StrictEnvType.Boolean, { default: false }],
       TEST_MODE: [StrictEnvType.Enum(['read', 'write'] as const), { default: 'read' }],
@@ -938,26 +786,19 @@ describe('StrictEnvResolver.resolves', () => {
       TEST_MODE: 'read',
     });
 
-    unsetEnv('TEST_PORT');
-    unsetEnv('TEST_DEBUG');
-    unsetEnv('TEST_MODE');
   });
 
   test('should use default for empty string', () => {
-    setEnv('TEST_PORT', '');
-    const envs = StrictEnvResolver.resolves({
+    const envs = StrictEnvResolver.from({ TEST_PORT: '' }).resolves({
       TEST_PORT: [StrictEnvType.Number, { default: 3000 }],
     });
     expect(envs).toEqual({ TEST_PORT: 3000 });
-    unsetEnv('TEST_PORT');
   });
 
   test('should collect invalid defaults and throw once', () => {
-    unsetEnv('TEST_PORT');
-    unsetEnv('TEST_MODE');
 
     try {
-      StrictEnvResolver.resolves({
+      StrictEnvResolver.from({}).resolves({
         TEST_PORT: [StrictEnvType.Number.Port, { default: 0 }],
         TEST_MODE: [StrictEnvType.Enum(['read', 'write'] as const), { default: 'nope' }],
       });
@@ -984,10 +825,9 @@ describe('StrictEnvResolver.resolves', () => {
   });
 
   test('should collect invalid_number for non-numeric env value', () => {
-    setEnv('TEST_PORT', 'not-a-number');
 
     try {
-      StrictEnvResolver.resolves({ TEST_PORT: StrictEnvType.Number });
+      StrictEnvResolver.from({ TEST_PORT: 'not-a-number' }).resolves({ TEST_PORT: StrictEnvType.Number });
       throw new Error('Expected resolves to throw');
     } catch (e) {
       expect(e).toBeInstanceOf(StrictEnvValidationError);
@@ -1003,15 +843,12 @@ describe('StrictEnvResolver.resolves', () => {
       expect(ve.keys).toEqual(['TEST_PORT']);
     }
 
-    unsetEnv('TEST_PORT');
   });
 
   test('should collect multiple errors and throw once', () => {
-    unsetEnv('TEST_PORT');
-    setEnv('TEST_MODE', 'bad');
 
     try {
-      StrictEnvResolver.resolves({
+      StrictEnvResolver.from({ TEST_MODE: 'bad' }).resolves({
         TEST_PORT: StrictEnvType.Number,
         TEST_MODE: StrictEnvType.Enum(['read', 'write'] as const),
       });
@@ -1037,16 +874,12 @@ describe('StrictEnvResolver.resolves', () => {
       ]);
     }
 
-    unsetEnv('TEST_MODE');
   });
 
   test('should collect missing, invalid_number, and invalid_enum together', () => {
-    unsetEnv('TEST_PORT');
-    setEnv('TEST_WORKERS', 'not-a-number');
-    setEnv('TEST_MODE', 'invalid');
 
     try {
-      StrictEnvResolver.resolves({
+      StrictEnvResolver.from({ TEST_WORKERS: 'not-a-number', TEST_MODE: 'invalid' }).resolves({
         TEST_PORT: StrictEnvType.Number,
         TEST_WORKERS: StrictEnvType.Number,
         TEST_MODE: StrictEnvType.Enum(['read', 'write'] as const),
@@ -1079,16 +912,12 @@ describe('StrictEnvResolver.resolves', () => {
       ]);
     }
 
-    unsetEnv('TEST_WORKERS');
-    unsetEnv('TEST_MODE');
   });
 
   test('should collect invalid_boolean together with other errors', () => {
-    unsetEnv('TEST_PORT');
-    setEnv('TEST_DEBUG', 'truee');
 
     try {
-      StrictEnvResolver.resolves({
+      StrictEnvResolver.from({ TEST_DEBUG: 'truee' }).resolves({
         TEST_PORT: StrictEnvType.Number,
         TEST_DEBUG: StrictEnvType.Boolean,
       });
@@ -1114,13 +943,11 @@ describe('StrictEnvResolver.resolves', () => {
       ]);
     }
 
-    unsetEnv('TEST_DEBUG');
   });
 
-  test('should parse Boolean.Literal values when set in process.env', () => {
-    setEnv('TEST_ENABLED', 'false');
+  test('should parse Boolean.Literal values', () => {
 
-    const envs = StrictEnvResolver.resolves({
+    const envs = StrictEnvResolver.from({ TEST_ENABLED: 'false' }).resolves({
       TEST_ENABLED: StrictEnvType.Boolean.Literal,
     });
 
@@ -1128,14 +955,11 @@ describe('StrictEnvResolver.resolves', () => {
       TEST_ENABLED: false,
     });
 
-    unsetEnv('TEST_ENABLED');
   });
 
-  test('should parse boolean values when set in process.env', () => {
-    setEnv('TEST_DEBUG', 'true');
-    setEnv('TEST_VERBOSE', '0');
+  test('should parse boolean values', () => {
 
-    const envs = StrictEnvResolver.resolves({
+    const envs = StrictEnvResolver.from({ TEST_DEBUG: 'true', TEST_VERBOSE: '0' }).resolves({
       TEST_DEBUG: StrictEnvType.Boolean,
       TEST_VERBOSE: StrictEnvType.Boolean,
     });
@@ -1145,15 +969,12 @@ describe('StrictEnvResolver.resolves', () => {
       TEST_VERBOSE: false,
     });
 
-    unsetEnv('TEST_DEBUG');
-    unsetEnv('TEST_VERBOSE');
   });
 
   test('should rethrow errors that are not validation errors', () => {
-    setEnv('TEST_NUM', '1');
 
     try {
-      StrictEnvResolver.resolves({
+      StrictEnvResolver.from({ TEST_NUM: '1' }).resolves({
         TEST_NUM: {
           type: 'number',
           get min(): number {
@@ -1168,14 +989,11 @@ describe('StrictEnvResolver.resolves', () => {
       expect((e as Error).message).toBe('constraint failed');
     }
 
-    unsetEnv('TEST_NUM');
   });
 
   test('should parse valid enum and string values', () => {
-    setEnv('TEST_MODE', 'write');
-    setEnv('TEST_LABEL', 'my-app');
 
-    const envs = StrictEnvResolver.resolves({
+    const envs = StrictEnvResolver.from({ TEST_MODE: 'write', TEST_LABEL: 'my-app' }).resolves({
       TEST_MODE: StrictEnvType.Enum(['read', 'write'] as const),
       TEST_LABEL: StrictEnvType.String,
     });
@@ -1185,7 +1003,5 @@ describe('StrictEnvResolver.resolves', () => {
       TEST_LABEL: 'my-app',
     });
 
-    unsetEnv('TEST_MODE');
-    unsetEnv('TEST_LABEL');
   });
 });
