@@ -1,9 +1,9 @@
-import {
-  type StrictEnvBooleanVocabulary,
-  type StrictEnvNumberConstraints,
-  type StrictEnvOptions,
-  type StrictEnvSpec,
-  type StrictEnvSpecToType,
+import type {
+  StrictEnvBooleanVocabulary,
+  StrictEnvNumberConstraints,
+  StrictEnvOptions,
+  StrictEnvSpec,
+  StrictEnvSpecToType,
 } from './env-type';
 import { StrictEnvValidationError } from './errors';
 
